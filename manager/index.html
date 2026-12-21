@@ -13,7 +13,7 @@
   <meta name="apple-mobile-web-app-title" content="PTO Manager">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <link rel="preload" href="../assets/fonts/oswald-latin-700-normal.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="../assets/css/theme.css?v=1.1.0">
+  <link rel="stylesheet" href="../assets/css/theme.css?v=1.2.0">
 </head>
 <body>
   <div class="utility" id="utility"></div>
@@ -27,6 +27,7 @@
       <button data-view="calendar">Team Calendar</button>
       <button data-view="record">Record Absence</button>
       <button data-view="balances">PTO Balances</button>
+      <button data-view="people">People &amp; Allocations</button>
       <button data-view="analytics">Absence Analytics</button>
       <button data-view="hr">HR Report</button>
       <span class="spacer"></span>
@@ -180,6 +181,21 @@
       </div>
     </section>
 
+    <!-- ================= PEOPLE & ALLOCATIONS (PTO v2) ================= -->
+    <section class="view" id="v-people">
+      <div class="page-head"><div><h1>People &amp; Allocations</h1><p id="ppSub">Add employees, set each year&rsquo;s PTO allocation and record buy-backs. Every change is logged with your name.</p></div>
+        <div class="btn-row"><button class="btn btn-ghost btn-sm" id="ppRefresh">&#8635; Refresh</button><button class="btn btn-red btn-sm" id="ppAdd">+ Add employee</button></div></div>
+      <div class="card">
+        <div class="filters">
+          <div class="field"><label for="ppYear">Year</label><select class="input" id="ppYear"></select></div>
+          <div class="field"><label for="ppDept">Department</label><select class="input" id="ppDept"><option value="">All departments</option></select></div>
+          <div class="field"><label for="ppSearch">Search</label><input class="input" id="ppSearch" placeholder="Name or Employee ID&hellip;"></div>
+          <div class="field" style="align-self:end"><label class="check" style="margin:0"><input type="checkbox" id="ppInactive"> Show inactive</label></div>
+        </div>
+        <div class="table-wrap" id="ppTable"></div>
+      </div>
+    </section>
+
     <!-- ================= ANALYTICS ================= -->
     <section class="view" id="v-analytics">
       <div class="page-head"><div><h1>Absence Analytics</h1><p>Approved absences by type, per employee.</p></div>
@@ -214,9 +230,10 @@
 
   <footer class="footer">Logistics Warehouse, Inc. · PTO &amp; Absence Manager Portal</footer>
 
-  <script src="../assets/js/config.js?v=1.1.0"></script>
-  <script src="../assets/js/common.js?v=1.1.0"></script>
-  <script src="../assets/js/login.js?v=1.1.0"></script>
-  <script src="../assets/js/manager.js?v=1.1.0"></script>
+  <script src="../assets/js/config.js?v=1.2.0"></script>
+  <script src="../assets/js/common.js?v=1.2.0"></script>
+  <script src="../assets/js/login.js?v=1.2.0"></script>
+  <script src="../assets/js/manager.js?v=1.2.0"></script>
+  <script src="../assets/js/manager-people.js?v=1.2.0"></script>
 </body>
 </html>

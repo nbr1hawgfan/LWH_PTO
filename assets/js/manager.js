@@ -4,7 +4,7 @@
 (function () {
   'use strict';
   const P = window.PTO, $ = P.$, $$ = P.$$, esc = P.esc;
-  const VIEWS = ['home', 'approvals', 'asks', 'calendar', 'record', 'balances', 'analytics', 'hr'];
+  const VIEWS = ['home', 'approvals', 'asks', 'calendar', 'record', 'balances', 'people', 'analytics', 'hr'];
   const LOW = P.CFG.LOW_BALANCE_DAYS || 2;
   const S = {
     profile: null, employees: [], empById: {}, types: [], team: [], teamById: {}, requests: [], asks: [], hrEmails: [], askScope: 'all',
@@ -88,6 +88,7 @@
     if (replace) history.replaceState(null, '', '#' + view); else if (location.hash !== '#' + view) history.pushState(null, '', '#' + view);
     window.scrollTo(0, 0);
     if (view === 'analytics') renderAnalytics();
+    if (view === 'people' && window.PTO_PEOPLE) window.PTO_PEOPLE.show();
   }
   window.addEventListener('popstate', () => go(location.hash.replace('#', ''), true));
   $$('#nav [data-view]').forEach(b => b.onclick = () => go(b.dataset.view));
