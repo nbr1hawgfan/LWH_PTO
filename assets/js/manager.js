@@ -9,7 +9,8 @@
   const S = {
     profile: null, employees: [], empById: {}, types: [], team: [], teamById: {}, requests: [], asks: [], hrEmails: [], askScope: 'all',
     loadedAt: 0, scope: 'all', calMonth: new Date(P.today().getFullYear(), P.today().getMonth(), 1), calSel: P.today(),
-    balSort: { key: 'name', dir: 'asc' }, hrSort: { key: '_s', dir: 'desc' }, anRows: []
+    balSort: { key: 'name', dir: 'asc' }, hrSort: { key: '_s', dir: 'desc' }, anRows: [],
+    isAdmin: false, live: false   // PTO v2: live = new system on; isAdmin = HR / Tim
   };
 
   // ---------------------------------------------------------------- boot
@@ -61,6 +62,7 @@
       S.loadedAt = Date.now();
       fillFilters();
       renderAll();
+      if (!S.meChecked) P.api('mgr.v2.me').then(m => { S.meChecked = true; S.isAdmin = !!m.isAdmin; S.live = !!m.live; renderApprovals(); }).catch(() => {});
     } catch (e) {
       if (!quiet) P.toast(e.message, true);
       if (!S.loadedAt) $('#outToday').innerHTML = '<div class="card-body"><div class="note bad">' + esc(e.message) + '</div></div>';
@@ -171,9 +173,11 @@
         (pto && bal != null ? ' · Balance ' + P.days1(bal) + ' → <b style="color:' + (after < 0 ? 'var(--red)' : after <= LOW ? '#A85F00' : 'var(--green)') + '">' + P.days1(after) + '</b>' : '') + '</div>' +
         (r.notes ? '<div class="n">' + P.escNote(r.notes) + '</div>' : '') +
         (others.length ? '<div class="note warn" style="margin-top:8px;font-size:13px">Also out from ' + esc(r._dept) + ': ' + others.map(o => esc(o.employeeName) + ' (' + esc(P.fmtRange(o._s, o._e).replace(/, \d{4}$/, '')) + ')').join(', ') + '</div>' : '') +
-        (pto && after != null && after < 0 ? '<div class="note bad" style="margin-top:8px;font-size:13px">Approving would put this balance below zero.</div>' : '') +
+        (pto && after != null && after < 0 ? '<div class="note bad" style="margin-top:8px;font-size:13px">Approving would put this balance below zero.' + (S.isAdmin ? ' As an admin you can <b>Approve anyway</b> with a reason (logged).' : ' Only HR can approve this.') + '</div>' : '') +
         '</div><div class="act"><div class="days">' + P.days1(days) + '<small>day' + (days === 1 ? '' : 's') + '</small></div>' +
-        '<div class="btn-row"><button class="btn btn-green btn-sm" data-approve="' + esc(r.requestId) + '">Approve</button>' +
+        '<div class="btn-row">' + (pto && after != null && after < 0 && S.isAdmin
+          ? '<button class="btn btn-black btn-sm" data-override="' + esc(r.requestId) + '">Approve anyway…</button>'
+          : '<button class="btn btn-green btn-sm" data-approve="' + esc(r.requestId) + '">Approve</button>') +
         '<button class="btn btn-red btn-sm" data-deny="' + esc(r.requestId) + '">Deny</button></div></div></div>';
     }).join('') : emptyBox('✅', S.scope === 'mine' ? 'No pending requests for your team.' : 'No pending approvals. Nice work.');
 
@@ -214,6 +218,44 @@
     }
   });
 
+
+  // PTO v2: admin approve past the balance (an HR-approved advance), with a logged reason
+  document.addEventListener('click', async e => {
+    const o = e.target.closest('[data-override]'); if (!o) return;
+    const r = S.requests.find(x => String(x.requestId) === o.dataset.override); if (!r) return;
+    const bal = balanceOf(r.employeeId), days = P.num(r.daysCount);
+    const reason = await P.modal({
+      title: 'Approve Past the Balance',
+      html: '<div class="note bad" style="margin-bottom:14px"><b>' + esc(r.employeeName) + '</b> has <b>' + P.days1(bal) + '</b> day(s) left and this request is <b>' + P.days1(days) +
+        '</b>. Approving puts the balance at <b>' + P.days1(bal - days) + '</b>.</div>' +
+        '<div class="field"><label for="ovWhy">Reason (kept in the change log)</label><input class="input" id="ovWhy" maxlength="300" placeholder="e.g. HR approved advance — Ashlea 1/5"></div>',
+      buttons: [{ label: 'Cancel', cls: 'btn-ghost', value: null },
+        { label: 'Approve anyway', cls: 'btn-red', validate: m => $('#ovWhy', m).value.trim() ? '' : 'A reason is required.', value: m => $('#ovWhy', m).value.trim() }]
+    });
+    if (!reason) return;
+    P.busy('Approving…');
+    try { await P.api('mgr.v2.approveOverride', { requestId: r.requestId, reason }, { timeout: 90000 }); P.busy(false); P.toast('Approved past the balance — ' + r.employeeName + ' has been notified.'); load(); }
+    catch (err) { P.busy(false); P.toast(err.message, true); load(true); }
+  });
+
+  // PTO v2: a manager cancels any pending or approved request (days go back if it was approved PTO)
+  async function managerCancel(r) {
+    const wasApproved = r.status === 'Approved', pto = P.isPTO(r.absenceType);
+    const reason = await P.modal({
+      title: 'Cancel Request',
+      html: '<dl class="kv"><dt>Employee</dt><dd><b>' + esc(r.employeeName) + '</b></dd><dt>Type</dt><dd>' + esc(r.absenceType) + '</dd>' +
+        '<dt>Dates</dt><dd>' + esc(P.fmtRange(r._s, r._e)) + '</dd><dt>Days</dt><dd>' + P.days1(r.daysCount) + '</dd><dt>Status now</dt><dd>' + P.badge(r.status) + '</dd></dl>' +
+        (wasApproved && pto ? '<div class="note good" style="margin-top:14px">' + P.days1(r.daysCount) + ' day(s) go back to their PTO balance.</div>' : '') +
+        (wasApproved ? '<div class="note warn" style="margin-top:10px">If these days were already paid, tell payroll.</div>' : '') +
+        '<div class="field" style="margin-top:14px"><label for="mcWhy">Reason (emailed to the employee and kept in the log)</label><textarea class="input" id="mcWhy" maxlength="500" placeholder="e.g. Entered by mistake — he worked that day"></textarea></div>',
+      buttons: [{ label: 'Keep it', cls: 'btn-ghost', value: null },
+        { label: 'Cancel request', cls: 'btn-red', validate: m => $('#mcWhy', m).value.trim() ? '' : 'A reason is required.', value: m => $('#mcWhy', m).value.trim() }]
+    });
+    if (!reason) return;
+    P.busy('Cancelling…');
+    try { await P.api('mgr.v2.cancel', { requestId: r.requestId, reason }, { timeout: 90000 }); P.busy(false); P.toast('Cancelled — ' + r.employeeName + ' has been emailed.'); load(); }
+    catch (err) { P.busy(false); P.toast(err.message, true); load(true); }
+  }
 
   // ------------------------------------------------------------------ asks
   $$('#akScope .chip').forEach(c => c.onclick = () => { S.askScope = c.dataset.s; $$('#akScope .chip').forEach(x => x.classList.toggle('on', x === c)); renderAsks(); });
@@ -313,10 +355,10 @@
         (r.denialReason ? '<dt>' + (r.status === 'Cancelled' ? 'Withdraw reason' : 'Denial reason') + '</dt><dd>' + P.escNote(r.denialReason) + '</dd>' : '') +
         '<dt>Request ID</dt><dd style="font-family:monospace;font-size:13px">' + esc(r.requestId) + '</dd></dl>' +
         (r.notes ? '<div class="note warn" style="margin-top:14px"><b>Notes:</b> ' + P.escNote(r.notes) + '</div>' : ''),
-      buttons: r.status === 'Pending'
-        ? [{ label: 'Close', cls: 'btn-ghost', value: null }, { label: 'Go to approvals', cls: 'btn-black', value: 'ap' }]
-        : [{ label: 'Close', cls: 'btn-black', value: null }]
-    }).then(v => { if (v === 'ap') go('approvals'); });
+      buttons: [{ label: 'Close', cls: 'btn-ghost', value: null }]
+        .concat(S.live && (r.status === 'Pending' || r.status === 'Approved') ? [{ label: 'Cancel request…', cls: 'btn-red', value: 'cancel' }] : [])
+        .concat(r.status === 'Pending' ? [{ label: 'Go to approvals', cls: 'btn-black', value: 'ap' }] : [])
+    }).then(v => { if (v === 'ap') go('approvals'); if (v === 'cancel') managerCancel(r); });
   });
 
   // -------------------------------------------------------------- calendar
